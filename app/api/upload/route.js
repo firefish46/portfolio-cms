@@ -1,12 +1,7 @@
-import { v2 as cloudinary } from "cloudinary";
+import cloudinary, { assertCloudinaryConfigured } from "@/lib/cloudinary";
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/adminMiddleware";
 
-cloudinary.config({
-  cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
-  api_key: process.env.CLOUDINARY_API_KEY,
-  api_secret: process.env.CLOUDINARY_API_SECRET,
-});
 
 const MAX_BYTES = 8 * 1024 * 1024;
 
@@ -16,6 +11,7 @@ export async function POST(req) {
   if (!admin) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   try {
+    assertCloudinaryConfigured();
     const formData = await req.formData();
     const file = formData.get("file");
     const folder = formData.get("folder") || "portfolio_assets";

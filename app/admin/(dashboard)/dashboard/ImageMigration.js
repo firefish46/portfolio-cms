@@ -1,19 +1,12 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
 // Shows only while images are still stored inline (base64) in MongoDB.
-export default function ImageMigration() {
-  const [remaining, setRemaining] = useState(null);
+export default function ImageMigration({ initialRemaining = 0, configError = '' }) {
+  const [remaining, setRemaining] = useState(initialRemaining);
   const [running, setRunning] = useState(false);
   const [done, setDone] = useState(0);
   const [error, setError] = useState('');
-
-  useEffect(() => {
-    fetch('/api/admin/migrate-images')
-      .then((r) => (r.ok ? r.json() : { remaining: 0 }))
-      .then((d) => setRemaining(d.remaining ?? 0))
-      .catch(() => setRemaining(0));
-  }, []);
 
   const run = async () => {
     setRunning(true);
@@ -61,10 +54,12 @@ export default function ImageMigration() {
             ? 'They are sent inside every page, which makes the site slow. Move them to Cloudinary once — it only takes a moment.'
             : `${done} image${done === 1 ? '' : 's'} moved. Pages are now much lighter.`}
         </p>
-        {error && <p style={{ fontSize: '0.85rem', color: 'var(--danger)', marginTop: '0.4rem' }}>{error}</p>}
+        {(configError || error) && (
+          <p style={{ fontSize: '0.85rem', color: 'var(--danger)', marginTop: '0.4rem' }}>{configError || error}</p>
+        )}
       </div>
       {remaining > 0 && (
-        <button className="modern-btn" style={{ width: 'auto', padding: '0.7rem 1.2rem' }} onClick={run} disabled={running}>
+        <button className="modern-btn" style={{ width: 'auto', padding: '0.7rem 1.2rem' }} onClick={run} disabled={running || !!configError}>
           {running ? `Moving… ${done} done` : 'Move images to Cloudinary'}
         </button>
       )}

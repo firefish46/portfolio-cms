@@ -228,6 +228,13 @@ html {
   filter: brightness(.942);
  
 }
+.modern-btn:disabled,
+.modern-btn:disabled:hover {
+  opacity: 0.45;
+  cursor: not-allowed;
+  filter: none;
+  border-color: transparent;
+}
 .modern-btn:active {
   transform: scale(.9721);
   filter:contrast(.62)

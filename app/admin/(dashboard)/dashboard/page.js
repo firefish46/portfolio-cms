@@ -7,44 +7,17 @@ import { Radius } from 'lucide-react';
 
 export default function Dashboard() {
   // Added 'messages' to state
-  const [stats, setStats] = useState({ projects: 0, skills: 0, messages: 0 });
-  const [loading, setLoading] = useState(true);
+  // null = still loading (cards render right away and fill in)
+  const [stats, setStats] = useState(null);
 
   useEffect(() => {
-    const fetchStats = async () => {
-      try {
-        // Fetch all three concurrently for maximum speed
-     // Inside fetchStats function
-const [resProj, resSkills, resMsgs] = await Promise.all([
-  fetch('/api/projects', { credentials: 'include' }), // Critical for Auth
-  fetch('/api/skills', { credentials: 'include' }),   // Critical for Auth
-  fetch('/api/contact', { credentials: 'include' })   // Critical for Auth
-]);
-
-        const projData = resProj.ok ? await resProj.json() : [];
-        const skillsData = resSkills.ok ? await resSkills.json() : [];
-        const msgsData = resMsgs.ok ? await resMsgs.json() : [];
-
-        setStats({
-          projects: Array.isArray(projData) ? projData.length : 0,
-          skills: Array.isArray(skillsData) ? skillsData.length : 0,
-          messages: Array.isArray(msgsData) ? msgsData.length : 0
-        });
-      } catch (err) {
-        console.error("Failed to fetch dashboard stats", err);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchStats();
+    // One request that returns counts only — no project/skill/message documents
+    fetch('/api/admin/stats', { credentials: 'include' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => setStats(data ?? { projects: 0, skills: 0, messages: 0, inlineImages: 0 }))
+      .catch(() => setStats({ projects: 0, skills: 0, messages: 0, inlineImages: 0 }));
   }, []);
-if (loading) {
-  return (
-    <div style={{display:'flex', alignItems:'center',justifyContent:'center',height:'90dvh'}}>
-     <div style={{alignItems:'center'}} className="loader"></div>
-     </div>
-  );
-}
+
   return (
     <div style={{ padding: '1rem', maxWidth: '1200px', margin: '0 auto' }}>
       <header style={{ marginBottom: '3rem' }}>
@@ -62,7 +35,9 @@ if (loading) {
         </p>
       </header>
 
-      <ImageMigration />
+      {stats && (
+        <ImageMigration initialRemaining={stats.inlineImages} configError={stats.cloudinaryError} />
+      )}
 
       {/* Stats Grid */}
       <div className='homepage' style={{ 
@@ -75,7 +50,7 @@ if (loading) {
         <StatCard 
           icon={<i className="fa-solid fa-code-branch"></i>}
           title="Projects" 
-          count={stats.projects}  
+          count={stats?.projects}  
           desc="Live showcase items" 
           link="/admin/projects"
           btnText="Manage Portfolio"
@@ -85,7 +60,7 @@ if (loading) {
          icon={<i className="fa-regular fa-file-code"></i>}
 
           title="Technical Skills" 
-          count={stats.skills} 
+          count={stats?.skills} 
           desc="Technologies in your stack" 
           link="/admin/skills"
           btnText="Update Stack"
@@ -95,7 +70,7 @@ if (loading) {
         <StatCard 
           icon={<i className="fa-solid fa-envelope-circle-check"></i>} 
           title="Client Inquiries" 
-          count={stats.messages} 
+          count={stats?.messages} 
           desc="New leads from contact form" 
           link="/admin/messages"
           btnText="View Inbox"
@@ -163,7 +138,9 @@ function StatCard({ icon, title, count, desc, link, btnText, highlight }) {
       <h3 style={{ opacity: 0.7, fontSize: '0.9rem', textTransform: 'uppercase', letterSpacing: '1px', marginTop: '1rem' }}>{title}</h3>
      </div>
      <div className='techspans'>
-      <h2 style={{ fontSize: '3.5rem', margin: '0.5rem 0', fontWeight: '800' }}>{count}</h2>
+      <h2 style={{ fontSize: '3.5rem', margin: '0.5rem 0', fontWeight: '800' }}>
+        {count ?? <span className="skeleton" style={{ width: '2.5rem', height: '3rem', verticalAlign: 'middle' }} />}
+      </h2>
       <p style={{ fontSize: '0.9rem', opacity: 0.6, marginBottom: '0rem', display:'flex',flexWrap:'wrap', alignItems:'center' }}>{desc}</p>
       </div>
       <Link href={link}>
