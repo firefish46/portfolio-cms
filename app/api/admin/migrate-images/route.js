@@ -1,7 +1,7 @@
 // One-time migration: move base64 images stored in MongoDB to Cloudinary.
 // GET  → how many inline images remain
 // POST → migrate one batch and report what's left (the dashboard loops)
-import { v2 as cloudinary } from "cloudinary";
+import cloudinary, { assertCloudinaryConfigured } from "@/lib/cloudinary";
 import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/mongodb";
 import { requireAdmin } from "@/lib/adminMiddleware";
@@ -9,11 +9,6 @@ import { refresh } from "@/lib/cache";
 import Project from "@/models/Projects";
 import Profile from "@/models/Profile";
 
-cloudinary.config({
-  cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
-  api_key: process.env.CLOUDINARY_API_KEY,
-  api_secret: process.env.CLOUDINARY_API_SECRET,
-});
 
 const BATCH = 6; // keeps each request well inside serverless time limits
 const INLINE = /^data:image\//;
@@ -37,7 +32,9 @@ const upload = (dataUri, folder) =>
 export async function GET(req) {
   if (!(await requireAdmin(req))) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   await connectDB();
-  return NextResponse.json({ remaining: await countInline() });
+  let configError = null;
+  try { assertCloudinaryConfigured(); } catch (e) { configError = e.message; }
+  return NextResponse.json({ remaining: await countInline(), configError });
 }
 
 export async function POST(req) {
@@ -48,6 +45,7 @@ export async function POST(req) {
   let migrated = 0;
 
   try {
+    assertCloudinaryConfigured();
     // Avatar first (it is on every page)
     const profile = await Profile.findOne({ avatar: { $regex: "^data:image/" } });
     if (profile) {
