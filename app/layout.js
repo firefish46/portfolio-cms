@@ -4,6 +4,7 @@ import { TAGS } from "@/lib/cache";
 import "./globals.css";
 import Navbar from "./components/Navbar";
 import Footer from "./components/Footer";
+import HideOnAdmin from "./components/HideOnAdmin";
 import { connectDB } from "@/lib/mongodb";
 import Settings from "@/models/Settings";
 import '@fortawesome/fontawesome-free/css/all.min.css';
@@ -67,7 +68,9 @@ export default async function RootLayout({ children }) {
       <body suppressHydrationWarning>
         <Navbar />
         {children}
-        <Footer />
+        <HideOnAdmin>
+          <Footer />
+        </HideOnAdmin>
       </body>
     </html>
   );
