@@ -2,7 +2,7 @@
 import './page.css';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
-import { WORK_CATEGORIES, FIELDS, categorize, getCategory, projectImages } from '@/lib/workCategories';
+import { WORK_CATEGORIES, FIELDS, categorize, getCategory, projectImages, pdfPreview } from '@/lib/workCategories';
 import { CATEGORY_ICONS } from '@/app/components/WorkIcons';
 import { resizeImage, uploadImage, uploadPdf } from '@/lib/uploadImage';
 
@@ -26,6 +26,8 @@ const emptyForm = (slug = '') => ({
   designTypes: [],
   thumbnail: '',
   pdf: '',
+  hidden: false,
+  hideFromHome: false,
 });
 
 // Project document → form state
@@ -47,6 +49,8 @@ function toForm(p) {
     designTypes: p.designTypes ?? [],
     thumbnail: p.thumbnail ?? '',
     pdf: p.pdf ?? '',
+    hidden: Boolean(p.hidden),
+    hideFromHome: Boolean(p.hideFromHome),
   };
 }
 
@@ -66,6 +70,8 @@ function toPayload(f) {
     designTypes: f.designTypes,
     thumbnail: f.thumbnail,
     pdf: f.pdf,
+    hidden: f.hidden,
+    hideFromHome: f.hideFromHome,
     links: { source: f.source, playStore: f.playStore, appStore: f.appStore, download: f.download },
   };
 }
@@ -131,7 +137,7 @@ function ChipSelect({ options, value, onChange, allowCustom }) {
 }
 
 /** Single image (e.g. the design thumbnail). */
-function SingleImage({ value, onChange, onError, busy, setBusy }) {
+function SingleImage({ value, fallback, onChange, onError, busy, setBusy }) {
   const ref = useRef(null);
   const pick = async (file) => {
     if (!file) return;
@@ -154,15 +160,17 @@ function SingleImage({ value, onChange, onError, busy, setBusy }) {
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => { e.preventDefault(); pick(e.dataTransfer.files[0]); }}
     >
-      {value ? (
+      {value || fallback ? (
         <div className="ap-thumb-preview">
-          <Image src={value} alt="Thumbnail" fill sizes="320px" style={{ objectFit: 'cover' }} />
+          <Image src={value || fallback} alt="Thumbnail" fill sizes="320px" style={{ objectFit: 'cover' }} />
+          {!value && <span className="ap-thumb-note">Using page 1 of the PDF</span>}
         </div>
       ) : (
         <div className="ap-drop-empty">
           <i className="fa-regular fa-image" />
           <span>{busy ? 'Uploading…' : 'Drop an image or browse'}</span>
           <small>JPG / PNG / WebP · up to {MAX_IMAGE_MB} MB · resized to 1600px</small>
+          <small>No thumbnail? Page 1 of the PDF is used.</small>
         </div>
       )}
       <div className="ap-drop-actions">
@@ -353,7 +361,9 @@ export default function AdminProjects() {
   const submit = async (e) => {
     e.preventDefault();
     if (!cat) return onError('Choose a category first');
-    if (cat.fields.includes('thumbnail') && !form.thumbnail) return onError('Add a thumbnail image');
+    if (cat.slug === 'graphic-design' && !form.thumbnail && !form.pdf) {
+      return onError('Add a thumbnail or a PDF');
+    }
     setSaving(true);
     try {
       const res = await fetch('/api/projects', {
@@ -383,6 +393,45 @@ export default function AdminProjects() {
     if (!res.ok) {
       setProjects(before);
       onError('Delete failed');
+    }
+  };
+
+  // ── Sorting: swap with the neighbour in the visible list, save full order
+  const move = async (p, dir) => {
+    const i = visible.findIndex((x) => x._id === p._id);
+    const other = visible[i + dir];
+    if (!other) return;
+    const before = projects;
+    const next = [...projects];
+    const a = next.findIndex((x) => x._id === p._id);
+    const b = next.findIndex((x) => x._id === other._id);
+    [next[a], next[b]] = [next[b], next[a]];
+    setProjects(next);
+    const res = await fetch('/api/projects', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ order: next.map((x) => x._id) }),
+    });
+    if (!res.ok) {
+      setProjects(before);
+      onError('Could not save the new order');
+    }
+  };
+
+  // ── Visibility toggles (optimistic)
+  const toggle = async (p, key) => {
+    const value = !p[key];
+    const before = projects;
+    setProjects((list) => list.map((x) => (x._id === p._id ? { ...x, [key]: value } : x)));
+    if (form._id === p._id) setForm((f) => ({ ...f, [key]: value }));
+    const res = await fetch('/api/projects', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: p._id, [key]: value }),
+    });
+    if (!res.ok) {
+      setProjects(before);
+      onError('Could not update visibility');
     }
   };
 
@@ -423,8 +472,8 @@ export default function AdminProjects() {
         );
       case 'image':
         return (
-          <Field key={key} label={def.label} required={def.required} hint="shown on the Work page">
-            <SingleImage value={form[key]} onChange={set(key)} {...common} />
+          <Field key={key} label={def.label} hint="optional if you add a PDF">
+            <SingleImage value={form[key]} fallback={pdfPreview(form.pdf)} onChange={set(key)} {...common} />
           </Field>
         );
       case 'pdf':
@@ -504,6 +553,20 @@ export default function AdminProjects() {
               </>
             )}
 
+            <p className="ap-step">Visibility</p>
+            <div className="ap-switches">
+              <label className="ap-switch">
+                <input type="checkbox" checked={!form.hidden} onChange={(e) => setForm((f) => ({ ...f, hidden: !e.target.checked }))} />
+                <span className="ap-switch-ui" aria-hidden="true" />
+                <span><b>Show on website</b><small>Off hides it everywhere</small></span>
+              </label>
+              <label className={`ap-switch ${form.hidden ? 'is-disabled' : ''}`}>
+                <input type="checkbox" disabled={form.hidden} checked={!form.hidden && !form.hideFromHome} onChange={(e) => setForm((f) => ({ ...f, hideFromHome: !e.target.checked }))} />
+                <span className="ap-switch-ui" aria-hidden="true" />
+                <span><b>Show on home page</b><small>Off keeps it on the Work page only</small></span>
+              </label>
+            </div>
+
             <div className="ap-actions">
               {editing && (
                 <button type="button" className="modern-btn secondary" onClick={reset}>Cancel</button>
@@ -546,7 +609,7 @@ export default function AdminProjects() {
           <p className="ap-hint-empty">No projects here yet.</p>
         ) : (
           <ul className="ap-list">
-            {visible.map((p) => {
+            {visible.map((p, idx) => {
               const c = getCategory(categorize(p.category));
               const cover = projectImages(p)[0];
               const meta =
@@ -554,7 +617,15 @@ export default function AdminProjects() {
                   ? (p.designTypes ?? []).join(' · ') || 'Graphic design'
                   : [p.role, (p.platforms ?? []).join(', ')].filter(Boolean).join(' · ') || c.label;
               return (
-                <li key={p._id} className={`ap-item ${form._id === p._id ? 'is-editing' : ''}`}>
+                <li key={p._id} className={`ap-item ${form._id === p._id ? 'is-editing' : ''} ${p.hidden ? 'is-hidden' : ''}`}>
+                  <div className="ap-order">
+                    <button type="button" onClick={() => move(p, -1)} disabled={idx === 0} aria-label={`Move ${p.title} up`} title="Move up">
+                      <i className="fa-solid fa-chevron-up" />
+                    </button>
+                    <button type="button" onClick={() => move(p, 1)} disabled={idx === visible.length - 1} aria-label={`Move ${p.title} down`} title="Move down">
+                      <i className="fa-solid fa-chevron-down" />
+                    </button>
+                  </div>
                   <div className="ap-item-thumb">
                     {cover ? (
                       <Image src={cover} alt="" fill sizes="64px" style={{ objectFit: 'cover' }} />
@@ -564,10 +635,38 @@ export default function AdminProjects() {
                   </div>
                   <div className="ap-item-info">
                     <strong>{p.title}</strong>
-                    <span className="ap-item-cat">{c.label}</span>
+                    <span className="ap-item-cat">
+                      {c.label}
+                      {p.hidden ? (
+                        <em className="ap-badge">Hidden</em>
+                      ) : p.hideFromHome ? (
+                        <em className="ap-badge">Not on home</em>
+                      ) : null}
+                    </span>
                     <span className="ap-item-meta">{meta}</span>
                   </div>
                   <div className="ap-item-actions">
+                    <button
+                      type="button"
+                      className={p.hidden ? 'is-off' : ''}
+                      onClick={() => toggle(p, 'hidden')}
+                      aria-pressed={!p.hidden}
+                      aria-label={p.hidden ? `Show ${p.title} on the website` : `Hide ${p.title} everywhere`}
+                      title={p.hidden ? 'Hidden everywhere — click to show' : 'Visible — click to hide everywhere'}
+                    >
+                      <i className={`fa-regular ${p.hidden ? 'fa-eye-slash' : 'fa-eye'}`} />
+                    </button>
+                    <button
+                      type="button"
+                      className={p.hidden || p.hideFromHome ? 'is-off' : ''}
+                      onClick={() => toggle(p, 'hideFromHome')}
+                      disabled={p.hidden}
+                      aria-pressed={!p.hideFromHome}
+                      aria-label={p.hideFromHome ? `Show ${p.title} on the home page` : `Hide ${p.title} from the home page`}
+                      title={p.hideFromHome ? 'Not on home page — click to show' : 'On home page — click to hide'}
+                    >
+                      <i className="fa-solid fa-house" />
+                    </button>
                     {p.pdf && (
                       <a href={p.pdf} target="_blank" rel="noopener noreferrer" aria-label="Open PDF" title="Open PDF">
                         <i className="fa-regular fa-file-pdf" />

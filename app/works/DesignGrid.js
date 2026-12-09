@@ -1,6 +1,7 @@
 'use client';
 import { useMemo, useState } from 'react';
 import Image from 'next/image';
+import { designCover } from '@/lib/workCategories';
 
 // Graphic design work: thumbnail grid, filterable by design type.
 // Clicking a design opens its PDF (or the full image if there is no PDF).
@@ -34,13 +35,14 @@ export default function DesignGrid({ designs }) {
 
       <ul className="wk-designs">
         {shown.map((d) => {
-          const href = d.pdf || d.thumbnail;
+          const cover = designCover(d);
+          const href = d.pdf || cover;
           return (
             <li key={d._id} className="wk-design">
               <a href={href} target="_blank" rel="noopener noreferrer" className="wk-design-link">
                 <span className="wk-design-thumb">
-                  {d.thumbnail ? (
-                    <Image src={d.thumbnail} alt={d.title} fill sizes="(max-width: 720px) 50vw, 340px" style={{ objectFit: 'cover' }} />
+                  {cover ? (
+                    <Image src={cover} alt={d.title} fill sizes="(max-width: 720px) 50vw, 340px" style={{ objectFit: 'cover' }} />
                   ) : (
                     <span className="wk-design-noimg">No preview</span>
                   )}

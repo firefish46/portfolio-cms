@@ -76,7 +76,9 @@ export default function AdminLayout({ children }) {
         </nav>
       </aside>
 
-      <main style={{ flex: 1, padding: '2rem 4rem', overflowY: 'auto' }}>
+      {/* margin '0 auto': the global `main { margin: auto }` centred the page
+          vertically, so it jumped to the top once the form grew taller. */}
+      <main style={{ flex: 1, padding: '2rem 4rem', overflowY: 'auto', margin: '0 auto' }}>
         {children}
       </main>
     </div>
