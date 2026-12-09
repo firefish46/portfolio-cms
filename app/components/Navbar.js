@@ -11,8 +11,9 @@ export default function Navbar() {
   return (
     <nav className="navbar" style={{
       position: 'sticky',
-      width: '96%',
-      maxWidth: '1800px',
+      // Same width as the page content (main = 1200px minus 2rem padding)
+      width: 'calc(100% - 2rem)',
+      maxWidth: '1136px',
       padding: '0.5rem 2rem',
       display: 'flex',
   

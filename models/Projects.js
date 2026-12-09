@@ -1,13 +1,29 @@
 import mongoose from "mongoose";
 
+// Which of these fields a project uses depends on its category
+// (see lib/workCategories.js).
 const ProjectSchema = new mongoose.Schema({
-  title: String,
-  category: String,
+  title: { type: String, required: true, trim: true },
+  category: String,      // category label, e.g. "Graphic Design"
   description: String,
-  role: String,           // Your role (e.g., Lead Developer)
-  link: String,           // Visit/Checkout URL
-  tools: [String],        // Array of tools (React, Node, etc.)
-  images: [String],       // Array of Base64 strings or URLs
+  role: String,          // e.g. "Lead developer"
+  link: String,          // live site / web app
+  tools: [String],
+  images: [String],      // Cloudinary URLs (screenshots)
+
+  // Graphic design
+  designTypes: [String], // Logo Design, Brochure, Sticker, …
+  thumbnail: String,     // Cloudinary image URL
+  pdf: String,           // Cloudinary URL of the PDF
+
+  // Apps
+  platforms: [String],   // Android, iOS, Web, Windows, macOS, Linux
+  links: {
+    source: String,
+    playStore: String,
+    appStore: String,
+    download: String,
+  },
 }, { timestamps: true });
 
 export default mongoose.models.Project || mongoose.model("Project", ProjectSchema);

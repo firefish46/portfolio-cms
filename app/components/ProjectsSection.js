@@ -2,12 +2,14 @@
 import { useEffect, useRef, useState } from 'react';
 import './projects.css';
 import ProjectGallery from './ProjectGallery';
+import { projectImages } from '@/lib/workCategories';
 import Link from 'next/link';
 
 // ─── Collapsible description ──────────────────────────────────
 function ProjectDescription({ role, description }) {
   const [expanded, setExpanded] = useState(false);
   const needsClamp = description?.length > 150;
+  if (!role && !description) return null;
 
   return (
     <div>
@@ -21,7 +23,7 @@ function ProjectDescription({ role, description }) {
           transition: 'all 0.3s ease',
         }}
       >
-        <strong>Role:</strong> {role || 'Developer'}<br />
+        {role && (<><strong>Role:</strong> {role}<br /></>)}
         {description}
       </p>
       {needsClamp && (
@@ -38,6 +40,18 @@ function ProjectDescription({ role, description }) {
       )}
     </div>
   );
+}
+
+// Best single link for a card: live site, PDF, store, download, source
+function primaryLink(p) {
+  if (p.link) return { href: p.link, label: 'View' };
+  if (p.pdf) return { href: p.pdf, label: 'View PDF' };
+  const l = p.links ?? {};
+  if (l.playStore) return { href: l.playStore, label: 'Google Play' };
+  if (l.appStore) return { href: l.appStore, label: 'App Store' };
+  if (l.download) return { href: l.download, label: 'Download' };
+  if (l.source) return { href: l.source, label: 'Source' };
+  return null;
 }
 
 // ─── ProjectsSection ──────────────────────────────────────────
@@ -102,7 +116,7 @@ export default function ProjectsSection({ projects }) {
               className="project-card"
               ref={el => cardRefs.current[index] = el}
             >
-              <ProjectGallery images={project.images} title={project.title} />
+              <ProjectGallery images={projectImages(project)} title={project.title} />
 
               <div className="project-content">
                 <div className="project-header">
@@ -110,14 +124,14 @@ export default function ProjectsSection({ projects }) {
                     <span className="project-category">{project.category}</span>
                     <h3 className="project-title">{project.title}</h3>
                   </div>
-                  {project.link && (
+                  {primaryLink(project) && (
                     <a
-                      href={project.link}
+                      href={primaryLink(project).href}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="modern-btn project-link"
                     >
-                      View
+                      {primaryLink(project).label}
                     </a>
                   )}
                 </div>
@@ -129,7 +143,7 @@ export default function ProjectsSection({ projects }) {
                 />
 
                 <div className="project-tools">
-                  {project.tools?.map((tool, i) => (
+                  {(project.tools?.length ? project.tools : project.designTypes)?.map((tool, i) => (
                     <span key={i} className="tool-tag">{tool}</span>
                   ))}
                 </div>
