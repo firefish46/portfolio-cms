@@ -28,7 +28,8 @@ const getPageData = unstable_cache(
   Profile.findOne().lean(),
   About.findOne().lean(),
   Skill.find().sort({ order: 1 }).lean(),
-  Project.find().sort({ order: 1 }).lean(),
+  // Manual order from the admin; hidden / hide-from-home projects excluded
+  Project.find({ hidden: { $ne: true }, hideFromHome: { $ne: true } }).sort({ order: 1, createdAt: -1 }).lean(),
   Experience.find().sort({ current: -1, startDate: -1 }).lean(),
 ]);
     // Serialize once here, not in the component

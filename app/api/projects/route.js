@@ -18,9 +18,12 @@ function toNested(flat) {
   return out;
 }
 
-export async function GET() {
+export async function GET(req) {
   await connectDB();
-  const projects = await Project.find().sort({ createdAt: -1 }).lean();
+  // Visitors never see hidden projects; the admin gets everything
+  const isAdmin = Boolean(await requireAdmin(req));
+  const filter = isAdmin ? {} : { hidden: { $ne: true } };
+  const projects = await Project.find(filter).sort({ order: 1, createdAt: -1 }).lean();
   return NextResponse.json(projects);
 }
 
@@ -31,6 +34,9 @@ export async function POST(req) {
   try {
     await connectDB();
     const { set } = cleanProjectInput(await req.json());
+    // New projects go to the top of the manual order
+    const first = await Project.findOne().sort({ order: 1 }).select("order").lean();
+    set.order = (first?.order ?? 0) - 1;
     const project = await Project.create(toNested(set));
     refresh(TAGS.content);
     return NextResponse.json(project);
@@ -60,6 +66,44 @@ export async function PUT(req) {
 
     refresh(TAGS.content);
     return NextResponse.json(project);
+  } catch (error) {
+    return NextResponse.json({ error: error.message }, { status: 400 });
+  }
+}
+
+// Quick admin actions without resending the whole project:
+//   { order: [id, id, …] }            → save the manual sort order
+//   { id, hidden?, hideFromHome? }     → toggle visibility
+export async function PATCH(req) {
+  const admin = await requireAdmin(req);
+  if (!admin) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  try {
+    await connectDB();
+    const body = await req.json();
+
+    if (Array.isArray(body.order)) {
+      const ids = body.order.filter((id) => typeof id === "string" && /^[a-f0-9]{24}$/i.test(id));
+      if (!ids.length) return NextResponse.json({ error: "No ids" }, { status: 400 });
+      await Project.bulkWrite(
+        ids.map((id, i) => ({ updateOne: { filter: { _id: id }, update: { $set: { order: i } } } }))
+      );
+      refresh(TAGS.content);
+      return NextResponse.json({ ok: true });
+    }
+
+    if (body.id) {
+      const update = {};
+      if ("hidden" in body) update.hidden = Boolean(body.hidden);
+      if ("hideFromHome" in body) update.hideFromHome = Boolean(body.hideFromHome);
+      if (!Object.keys(update).length) return NextResponse.json({ error: "Nothing to change" }, { status: 400 });
+      const project = await Project.findByIdAndUpdate(body.id, { $set: update }, { new: true }).lean();
+      if (!project) return NextResponse.json({ error: "Not found" }, { status: 404 });
+      refresh(TAGS.content);
+      return NextResponse.json(project);
+    }
+
+    return NextResponse.json({ error: "Unknown request" }, { status: 400 });
   } catch (error) {
     return NextResponse.json({ error: error.message }, { status: 400 });
   }
